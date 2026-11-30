@@ -1,71 +1,71 @@
 # Aldar Kose RAG
 
-Локальный помощник по казахской сказке *Aldar Kose’s Magic Coat*. Он принимает вопросы на русском и английском, отвечает по английскому тексту этой версии сказки и показывает сцены, на которые опирается. По найденным отрывкам можно проверить, кем представлен Алдар-Косе, как он убедил богача в волшебных свойствах шубы и чем закончился обмен.
+A local question-answering assistant for the Kazakh folktale *Aldar Kose’s Magic Coat*. It accepts questions in Russian and English, answers from the English text of this version, and shows the passages that support its answers. Readers can use those passages to check how the story portrays Aldar Kose, how he convinced a wealthy man that his coat was magical, and what the two exchanged.
 
-## Датасет
+## Dataset
 
-| Файл | Содержимое |
+| File | Contents |
 | --- | --- |
-| [Исходный Word-файл](Data/raw/aldar-kose.docx) | Английский текст сказки. |
-| [Сцены](Data/scenes.jsonl) | Пять эпизодов от поездки по морозной степи до рассказа Алдара о сделке. |
-| [Контрольные вопросы](eval/questions.jsonl) | Восемь вопросов с ожидаемыми ответами и ID подтверждающих сцен. |
+| [Original Word document](Data/raw/aldar-kose.docx) | The English text of the folktale. |
+| [Scenes](Data/scenes.jsonl) | Five episodes, from Aldar's ride across the frozen steppe to his account of the trade. |
+| [Evaluation questions](eval/questions.jsonl) | Eight questions with expected answers and the IDs of supporting scenes. |
 
-В `Data/scenes.jsonl` одна сцена занимает одну строку. У неё есть `id`, `title`, `source`, `paragraph_start`, `paragraph_end` и `text`. Диапазон абзацев включительный. Заголовок в Word считается абзацем № 1. Текст сцен сохранён на английском с исходными границами абзацев.
+Each line in `Data/scenes.jsonl` contains one scene with `id`, `title`, `source`, `paragraph_start`, `paragraph_end`, and `text`. Paragraph ranges include both endpoints. The title in the Word document counts as paragraph 1. The scene text preserves the English wording and original paragraph breaks.
 
-## Архитектура
+## Architecture
 
-1. `fairytale_rag.ingest` передаёт заголовки и тексты сцен в `Qwen3-Embedding-0.6B` через LM Studio. Скрипт сохраняет векторы, тексты и метаданные в коллекции Qdrant `aldar_kose`. Повторная загрузка обновляет записи с теми же ID.
-2. `fairytale_rag.search` передаёт вопрос той же модели эмбеддингов. Qdrant выбирает до четырёх ближайших сцен по косинусной близости. Команда показывает их ID, оценки близости и диапазоны абзацев в Word-файле.
-3. `fairytale_rag.rag` передаёт исходный вопрос и найденные сцены в `Qwen3-4B-Instruct-2507`. К контексту добавляются переводы английских выражений для лисьей шубы и быстрого коня, если они встречаются в отрывках. Окно показывает ответ, ID сцен и диапазон абзацев в Word. Если в отрывках недостаточно сведений, помощник сообщает об этом.
+1. `fairytale_rag.ingest` sends the scene titles and text to `Qwen3-Embedding-0.6B` through LM Studio. It stores the vectors, text, and metadata in the Qdrant collection `aldar_kose`. Running ingestion again updates records with the same IDs.
+2. `fairytale_rag.search` sends the question to the same embedding model. Qdrant selects up to four scenes with the highest cosine similarity. The command displays their IDs, similarity scores, and paragraph ranges in the Word document.
+3. `fairytale_rag.rag` sends the original question and retrieved scenes to `Qwen3-4B-Instruct-2507`. It adds Russian translations for “fox fur coat” and “swift horse” when those phrases appear in the retrieved passages. The desktop app shows the answer, scene IDs, and Word paragraph ranges. The assistant says when the passages provide too little information to answer.
 
-Для запуска понадобятся Python, LM Studio с двумя моделями и локальный Qdrant, который можно поднять через Docker Compose. Сказка служит источником фактов о сюжете этой версии. Вопросы о биографии Алдара-Косе, происхождении сказки и других её версиях выходят за пределы датасета.
+The project requires Python, LM Studio with both models, and a local Qdrant instance, which you can start with Docker Compose. The dataset covers the plot of this version of the folktale. Aldar Kose’s biography, the origins of the folktale, and other versions fall outside its scope.
 
-## Запуск поиска
+## Run the search
 
-Из корня репозитория создай окружение Python 3.10+ и установи зависимости.
+From the repository root, create a virtual environment with Python 3.10 or later and install the dependencies.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Загрузи скачанную модель эмбеддингов и запусти сервер LM Studio на `127.0.0.1:1234`.
+Load the downloaded embedding model and start the LM Studio server on `127.0.0.1:1234`.
 
 ```powershell
 lms load text-embedding-qwen3-embedding-0.6b --context-length 1024 --identifier aldar-embed
 lms server start --bind 127.0.0.1 --port 1234
 ```
 
-Если Qdrant уже доступен на `127.0.0.1:6333`, можно использовать его. Для запуска своего экземпляра выполни `docker compose up -d`. Адреса и модель можно задать в `.env` по шаблону `.env.example`. При смене модели эмбеддингов укажи новое имя коллекции в `QDRANT_COLLECTION` и загрузи сцены заново.
+You can reuse a Qdrant instance already running on `127.0.0.1:6333`. To start an instance for this project, run `docker compose up -d`. Use `.env.example` as a template to configure addresses and models in `.env`. If you change the embedding model, set a new collection name in `QDRANT_COLLECTION` and run ingestion again.
 
 ```powershell
 .\.venv\Scripts\python.exe -m fairytale_rag.ingest
-.\.venv\Scripts\python.exe -m fairytale_rag.search "Сколько дыр было в шубе, по словам Алдара-Косе?"
+.\.venv\Scripts\python.exe -m fairytale_rag.search "How many holes did Aldar Kose say were in his coat?"
 ```
 
-## Запуск окна
+## Open the desktop app
 
-После индексации и запуска локального API загрузи чат-модель с ID `aldar-chat`, затем открой приложение. Если у загруженной модели другой ID, задай его в `LM_STUDIO_CHAT_MODEL` в файле `.env`.
+Once the scenes are indexed and the local API is running, load the chat model with the ID `aldar-chat` and open the app. If the loaded model uses a different ID, set `LM_STUDIO_CHAT_MODEL` in `.env`.
 
 ```powershell
 lms load qwen/qwen3-4b-2507 --context-length 4096 --identifier aldar-chat
 .\.venv\Scripts\python.exe -m fairytale_rag.ui
 ```
 
-Введи вопрос и нажми **Ответить**. Справа можно выбрать сцену и прочитать исходный отрывок. Если модель сослалась на сцену в ответе, окно откроет её автоматически.
+Enter a question and click **Ответить** (Answer). Select a scene in the right pane to read the original passage. If the model cites a scene in its answer, the app opens that scene automatically.
 
-## Проверка качества
+## Evaluation
 
-В [базовом прогоне](eval/baseline.json) Qwen3-4B-Instruct-2507 получила восемь вопросов без текста сказки. Каждый вопрос отправлялся отдельным запросом. В файле сохранены все ответы, системная инструкция и настройки генерации.
+In the baseline run, Qwen3-4B-Instruct-2507 received eight questions without access to the story text. Each question was sent in a separate request. The results include all responses, the system prompt, and the generation settings. [Baseline results](eval/baseline.json)
 
-При сверке с этой версией сказки шесть ответов оказались неверными, два — частичными. Например, модель назвала две дыры вместо 70 и описала Алдара-Косе как морского волка. Она верно ответила, что Алдар отказался от денег, но опустила просьбу дать коня и приписала герою мотив, которого нет в тексте. Модель также сказала, что имя богача неизвестно, но ошибочно усомнилась, что богач вообще фигурирует в сказке.
+When checked against this version of the story, six answers were incorrect and two were partial. The model said the coat had two holes. Aldar gives a count of 70 in the story. The model also described him as a sea wolf. It correctly said that Aldar declined the money, omitted his request for the horse, and attributed a motive to him that the text does not support. It correctly left the wealthy man unnamed and incorrectly questioned whether he appeared in the story.
 
-В прогоне с RAG та же модель ответила на те же вопросы при тех же настройках генерации. Четыре ответа полностью совпали с эталонами по фактам, четыре оказались частичными. В пяти из семи вопросов с ожидаемыми источниками модель сослалась на все нужные сцены. Пустой список `expected_scene_ids` означает, что ответа в сказке нет. [Ответы с RAG](eval/rag.json) · [Сравнение по всем вопросам](eval/comparison.md)
+The RAG run used the same model, questions, and generation settings. Four answers matched all expected facts and four were partial. The model cited every expected scene for five of the seven questions with supporting scenes. An empty `expected_scene_ids` list marks a question whose answer is unstated in the story. [RAG results](eval/rag.json) · [Question-by-question comparison](eval/comparison.md)
 
-При проверке поиска три результата покрывали все ожидаемые сцены в шести из семи вопросов с ответом. Сцена встречи с богачом в вопросе о хитрости Алдара оказалась на четвёртом месте. При четырёх результатах поисковая выдача покрывает все ожидаемые сцены в семи из семи таких вопросов. После повторной индексации в коллекции осталось пять записей с векторами размерности 1024.
+With three search results, retrieval covered every expected scene for six of the seven answerable questions. The scene where Aldar meets the wealthy man ranked fourth for the question about his trick. With four results, retrieval covered every expected scene for all seven answerable questions. After re-indexing, the collection contained five records with 1,024-dimensional vectors.
 
-Среди проверок есть вопрос о количестве дыр в шубе, вопрос о событиях из двух сцен и вопрос о неназванном имени богача. Английский вопрос про деньги отдельно проверяет, различает ли помощник предложение богача и итог обмена.
+The evaluation includes a question about how many holes the coat had, a question that draws on two scenes, and a question about the unnamed wealthy man. The English question about money checks whether the assistant distinguishes the man's offer from what the two actually traded.
 
-## Демонстрация
+## Demo
 
-В видео на 1–3 минуты покажем датасет, индексацию, ответ с источником и вопрос, на который сказка не даёт ответа. Для сравнения подойдёт вопрос о количестве дыр. Без RAG модель ответила «две», а с RAG — «70» со ссылкой на `[ending]`. Ссылку на видео добавим после записи. [Результаты прогона](eval/comparison.md)
+The 1–3 minute demo will show the dataset, indexing, an answer with its supporting passage, and a question the story leaves unanswered. The number of holes makes a clear comparison. The baseline answer was “two.” With RAG, the model answered “70” and cited `[ending]`. The video link will be added after recording. [Evaluation results](eval/comparison.md)
